@@ -1,12 +1,4 @@
 require('dotenv').config();
-const dns = require('dns');
-
-// Some resolvers fail on MongoDB Atlas SRV lookups; match server.js.
-try {
-  dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
-} catch (e) {
-  console.warn('Could not set custom DNS servers:', e.message);
-}
 
 const app = require('../src/app');
 const {
@@ -18,7 +10,7 @@ const {
 // Reuse the MongoDB connection across warm serverless invocations.
 const cached = global.mongoose || (global.mongoose = { conn: null, promise: null });
 
-// Prefer direct mongodb:// connections on serverless — no SRV DNS lookup.
+// Direct mongodb:// connection — no SRV/DNS workarounds.
 const mongoUrl =
   process.env.MONGODB_URL_DIRECT ||
   FALLBACK_MONGODB_URL_DIRECT ||
