@@ -82,4 +82,9 @@ async function connectMongo(uri) {
   }
 }
 
-module.exports = { connectMongo, toDirectUri, FALLBACK_MONGODB_URL };
+module.exports = {
+  connectMongo,
+  toDirectUri,
+  FALLBACK_MONGODB_URL,
+  FALLBACK_MONGODB_URL_DIRECT,
+};

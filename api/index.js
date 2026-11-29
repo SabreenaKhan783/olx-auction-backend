@@ -9,12 +9,21 @@ try {
 }
 
 const app = require('../src/app');
-const { connectMongo, FALLBACK_MONGODB_URL } = require('../src/mongo');
+const {
+  connectMongo,
+  FALLBACK_MONGODB_URL,
+  FALLBACK_MONGODB_URL_DIRECT,
+} = require('../src/mongo');
 
 // Reuse the MongoDB connection across warm serverless invocations.
 const cached = global.mongoose || (global.mongoose = { conn: null, promise: null });
 
-const mongoUrl = process.env.MONGODB_URL || FALLBACK_MONGODB_URL;
+// Prefer direct mongodb:// connections on serverless — no SRV DNS lookup.
+const mongoUrl =
+  process.env.MONGODB_URL_DIRECT ||
+  FALLBACK_MONGODB_URL_DIRECT ||
+  process.env.MONGODB_URL ||
+  FALLBACK_MONGODB_URL;
 
 if (!cached.promise) {
   cached.promise = connectMongo(mongoUrl)
