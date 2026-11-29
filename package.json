@@ -25,5 +25,8 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.11.4",
     "stripe": "^23.1.0"
+  },
+  "devDependencies": {
+    "@vercel/node": "^34.0.0"
   }
 }
