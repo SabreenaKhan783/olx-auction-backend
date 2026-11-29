@@ -55,14 +55,22 @@ const isDnsError = (err) =>
 // Connect with the SRV URI; on DNS failure retry with a direct mongodb://
 // URI (from MONGODB_URL_DIRECT if set, else resolved from SRV/TXT records).
 async function connectMongo(uri) {
-  uri = uri || FALLBACK_MONGODB_URL;
+  uri = (uri || FALLBACK_MONGODB_URL)
+    .trim()
+    .replace(/^["']+|["']+$/g, '');
+  if (!/^mongodb(\+srv)?:\/\//.test(uri)) {
+    throw new Error(
+      `Invalid MongoDB URI (got: ${uri.slice(0, 30)}…). ` +
+        'Check MONGODB_URL for stray quotes or text.'
+    );
+  }
   try {
     return await mongoose.connect(uri);
   } catch (err) {
     if (!isDnsError(err)) throw err;
 
     const direct =
-      process.env.MONGODB_URL_DIRECT ||
+      (process.env.MONGODB_URL_DIRECT || '').trim().replace(/^["']+|["']+$/g, '') ||
       (uri === FALLBACK_MONGODB_URL ? FALLBACK_MONGODB_URL_DIRECT : null) ||
       (await toDirectUri(uri));
     if (!direct) throw err;
