@@ -229,10 +229,9 @@ const approvedReport = (listing, sellerId) => {
     process.exit(0);
   }
 
-  // Local SRV lookups can fail, so allow an explicit direct connection string.
-  const uri = process.env.MONGODB_URL_DIRECT || process.env.MONGODB_URL;
+  const uri = process.env.MONGODB_URL;
   if (!uri) {
-    console.error('MONGODB_URL (or MONGODB_URL_DIRECT) is not set.');
+    console.error('MONGODB_URL is not set.');
     process.exit(1);
   }
 

@@ -17,9 +17,9 @@ const DEC_START = new Date('2026-12-01T00:00:00.000Z');
 const DEC_END = new Date('2026-12-31T23:59:59.999Z');
 
 (async () => {
-  const uri = process.env.MONGODB_URL_DIRECT || process.env.MONGODB_URL;
+  const uri = process.env.MONGODB_URL;
   if (!uri) {
-    console.error('MONGODB_URL (or MONGODB_URL_DIRECT) is not set.');
+    console.error('MONGODB_URL is not set.');
     process.exit(1);
   }
 

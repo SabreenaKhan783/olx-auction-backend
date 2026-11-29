@@ -1,13 +1,4 @@
 require('dotenv').config();
-const dns = require('dns');
-
-// On Windows / certain ISPs, default DNS servers fail to resolve MongoDB Atlas SRV records
-try {
-  dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
-} catch (e) {
-  console.warn('Could not set custom DNS servers:', e.message);
-}
-
 const mongoose = require('mongoose');
 const app = require('./app');
 const config = require('./config');
