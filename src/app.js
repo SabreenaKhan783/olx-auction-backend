@@ -24,7 +24,11 @@ const clientUrls = (process.env.CLIENT_URL || 'http://localhost:3000,http://loca
 
 app.use(
   cors({
-    origin: clientUrls,
+    origin: [
+      'https://olx-auction-frontend.vercel.app',
+      'http://localhost:3000',
+      'http://localhost:3001'
+    ],
     credentials: true,
   })
 );

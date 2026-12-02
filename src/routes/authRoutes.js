@@ -1,3 +1,4 @@
+
 const express = require('express');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
@@ -10,6 +11,7 @@ const config = require('../config');
 const router = express.Router();
 
 // ---------- Validation ----------
+
 const registrationSchema = Joi.object({
   name: Joi.string().trim().min(2).required(),
   email: Joi.string().trim().email().lowercase().required(),
@@ -38,16 +40,15 @@ const profileUpdateSchema = Joi.object({
 });
 
 // ---------- Cookie settings ----------
+
 const cookieOptions = {
   httpOnly: true,
-  sameSite: 'lax',
+  sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
   secure: process.env.NODE_ENV === 'production',
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+  maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
-// The admin panel sends `x-panel: admin` on every request and gets its own
-// `admin_token` cookie, so customer-site logins (which use `token`) never
-// overwrite the admin session — cookies ignore ports on the same host.
+// Admin and customer sessions use separate cookies.
 const sessionCookieName = (req) =>
   req.headers['x-panel'] === 'admin' ? 'admin_token' : 'token';
 
@@ -58,28 +59,20 @@ const readSessionToken = (req) =>
     : null);
 
 // ---------- GET /api/auth/me ----------
-/**
- * Restore a logged-in user after a page refresh.
- *
- * The browser keeps the httpOnly `token` cookie, so this request normally
- * succeeds. If the token is missing, expired, invalid, or the account no
- * longer exists, we must treat it like a network/log-in error: the Login
- * page shows `Network error: Request failed with status code 404` in its
- * server-error box, and AuthProvider clears the stored user.
- */
+
 router.get('/me', async (req, res) => {
   try {
     const token = readSessionToken(req);
 
     if (!token) {
-      return res.status(404).json({ message: 'Network error: Request failed with status code 404' });
+      return res.status(401).json({ message: 'Authentication required. Please log in.' });
     }
 
     const decoded = jwt.verify(token, config.JWT_SECRET);
     const user = await User.findById(decoded.id);
 
     if (!user) {
-      return res.status(404).json({ message: 'Network error: Request failed with status code 404' });
+      return res.status(401).json({ message: 'User account not found' });
     }
 
     return res.json({
@@ -92,14 +85,16 @@ router.get('/me', async (req, res) => {
     });
   } catch (err) {
     if (err.name === 'TokenExpiredError' || err.name === 'JsonWebTokenError') {
-      return res.status(404).json({ message: 'Network error: Request failed with status code 404' });
+      return res.status(401).json({ message: 'Session expired. Please log in again.' });
     }
+
     console.error('Auth me error:', err);
     return res.status(500).json({ message: 'Could not verify session' });
   }
 });
 
 // ---------- PATCH /api/auth/me ----------
+
 router.patch('/me', requireAuth, async (req, res) => {
   const { error, value } = profileUpdateSchema.validate(req.body, {
     abortEarly: false,
@@ -114,9 +109,9 @@ router.patch('/me', requireAuth, async (req, res) => {
   try {
     const user = req.user;
 
-    // Check email uniqueness if the email is changing
     if (value.email !== user.email) {
       const existing = await User.findOne({ email: value.email });
+
       if (existing) {
         return res.status(409).json({
           message: 'An account with this email already exists',
@@ -127,6 +122,7 @@ router.patch('/me', requireAuth, async (req, res) => {
     user.name = value.name;
     user.email = value.email;
     user.phone = value.phone;
+
     await user.save();
 
     return res.json({
@@ -142,31 +138,35 @@ router.patch('/me', requireAuth, async (req, res) => {
     });
   } catch (err) {
     if (err.code === 11000 && err.keyPattern?.email) {
-      return res
-        .status(409)
-        .json({ message: 'An account with this email already exists' });
+      return res.status(409).json({
+        message: 'An account with this email already exists',
+      });
     }
+
     console.error('Profile update error:', err);
     return res.status(500).json({ message: 'Could not update profile' });
   }
 });
 
-// ---------- POST /api/auth/register ----------
+// ---------- POST /api/auth/logout ----------
+
 router.post('/logout', async (req, res) => {
   try {
     res.clearCookie(sessionCookieName(req), {
       httpOnly: true,
-      sameSite: 'lax',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
       secure: process.env.NODE_ENV === 'production',
     });
+
     return res.json({ message: 'Logged out successfully' });
   } catch (err) {
     console.error('Logout error:', err);
     return res.status(500).json({ message: 'Could not log out' });
   }
-})
+});
 
 // ---------- POST /api/auth/login ----------
+
 router.post('/login', async (req, res) => {
   const { error, value } = loginSchema.validate(req.body, {
     abortEarly: false,
@@ -204,21 +204,22 @@ router.post('/login', async (req, res) => {
 
     const token = jwt.sign({ id: user._id }, config.JWT_SECRET);
 
-    res.cookie(sessionCookieName(req), token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie(sessionCookieName(req), token, cookieOptions);
 
-    return res.json({ id: user._id, email: user.email, role: user.role, name: user.name });
+    return res.json({
+      id: user._id,
+      email: user.email,
+      role: user.role,
+      name: user.name,
+    });
   } catch (err) {
     console.error('Login error:', err);
     return res.status(500).json({ message: 'Could not log in' });
   }
-})
+});
 
 // ---------- POST /api/auth/register ----------
+
 router.post('/register', async (req, res) => {
   const { error, value } = registrationSchema.validate(req.body, {
     abortEarly: false,
@@ -231,9 +232,9 @@ router.post('/register', async (req, res) => {
   }
 
   try {
-    // Exactly one Inspection Officer is allowed on the platform.
     if (value.role === 'inspector') {
       const existingOfficers = await User.countDocuments({ role: 'inspector' });
+
       if (existingOfficers > 0) {
         return res.status(409).json({
           message:
@@ -251,36 +252,45 @@ router.post('/register', async (req, res) => {
       status: 'active',
     });
 
-    return res.status(201).json({ message: 'Account created successfully' });
+    return res.status(201).json({
+      message: 'Account created successfully',
+    });
   } catch (err) {
     if (err.code === 11000 && err.keyPattern?.email) {
-      return res
-        .status(409)
-        .json({ message: 'An account with this email already exists' });
+      return res.status(409).json({
+        message: 'An account with this email already exists',
+      });
     }
+
     if (err.code === 11000 && err.keyPattern?.role) {
       return res.status(409).json({
         message:
           'An Inspection Officer account already exists. Only one Inspection Officer is allowed on this platform.',
       });
     }
+
     console.error('Registration error:', err);
-    return res.status(500).json({ message: 'Server error during registration' });
+    return res.status(500).json({
+      message: 'Server error during registration',
+    });
   }
 });
 
 // ---------- POST /api/auth/admin ----------
-// Creates an admin account. Only available when no admin exists yet,
-// or when the caller is already an authenticated admin.
+
 router.post('/admin', async (req, res, next) => {
-  const adminCount = await User.countDocuments({ role: 'admin' });
+  try {
+    const adminCount = await User.countDocuments({ role: 'admin' });
 
-  if (adminCount > 0) {
-    // Admins already exist — require authentication and admin role.
-    return requireAuth(req, res, () => role('admin')(req, res, next));
+    if (adminCount > 0) {
+      return requireAuth(req, res, () => role('admin')(req, res, next));
+    }
+
+    next();
+  } catch (err) {
+    console.error('Admin check error:', err);
+    return res.status(500).json({ message: 'Could not verify admin account' });
   }
-
-  next();
 }, async (req, res) => {
   const { error, value } = adminRegistrationSchema.validate(req.body, {
     abortEarly: false,
@@ -314,12 +324,15 @@ router.post('/admin', async (req, res, next) => {
     });
   } catch (err) {
     if (err.code === 11000 && err.keyPattern?.email) {
-      return res
-        .status(409)
-        .json({ message: 'An account with this email already exists' });
+      return res.status(409).json({
+        message: 'An account with this email already exists',
+      });
     }
+
     console.error('Admin registration error:', err);
-    return res.status(500).json({ message: 'Server error during admin registration' });
+    return res.status(500).json({
+      message: 'Server error during admin registration',
+    });
   }
 });
 
