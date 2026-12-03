@@ -25,15 +25,14 @@ const clientUrls = (process.env.CLIENT_URL || 'http://localhost:3000,http://loca
 app.use(
   cors({
     origin: [
-      'https://olx-auction-frontend.vercel.app',
+      'https://olx-auction-web.vercel.app',
+      'https://olx-auction-admin.vercel.app',
       'http://localhost:3000',
       'http://localhost:3001'
     ],
     credentials: true,
   })
 );
-// Stripe needs the untouched request body to verify webhook signatures, so this
-// route must be registered before the JSON body parser.
 app.use('/api/payments/webhook', stripeWebhookRoutes);
 
 app.use(express.json());
